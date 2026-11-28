@@ -48,9 +48,9 @@ roto_h = math.ceil(scale_h * math.cos(math.pi / 12) + scale_w * math.sin(math.pi
 
 bmp_roto = displayio.Bitmap(roto_w, roto_h, 65535)
 values_roto = displayio.Bitmap(roto_w, roto_h, 2)
-values_cyan = displayio.Bitmap(roto_w, roto_h, 2)
-values_magenta = displayio.Bitmap(roto_w, roto_h, 2)
-values_yellow = displayio.Bitmap(roto_w, roto_h, 2)
+values_cyan = displayio.Bitmap(scale_w, scale_h, 2)
+values_magenta = displayio.Bitmap(scale_w, scale_h, 2)
+values_yellow = displayio.Bitmap(scale_w, scale_h, 2)
 cmy = displayio.Bitmap(scale_w, scale_h, 8)
 
 pal_cmy = displayio.Palette(8)
@@ -176,7 +176,7 @@ def process(bitmap):
   ht_sz = ht_w * ht_h
 
   # cyan layer: -15° rotation
-  bitmaptools.rotozoom(bmp_roto, bitmap, scale = SCALE_FACTOR, angle = -math.pi / 12)
+  bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=-math.pi/12)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
       pixel = cc_swapped.convert(bmp_roto[x, y])
@@ -184,10 +184,10 @@ def process(bitmap):
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
       cyan = int(ht_sz * (1 - r / 31))
       values_roto[x, y] = int(cyan >= threshold)
-  bitmaptools.rotozoom(values_cyan, values_roto, angle = math.pi / 12)
+  bitmaptools.rotozoom(values_cyan, values_roto, angle=math.pi/12)
 
   # magenta layer: +15° rotation
-  bitmaptools.rotozoom(bmp_roto, bitmap, scale = SCALE_FACTOR, angle = math.pi / 12)
+  bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=math.pi/12)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
       pixel = cc_swapped.convert(bmp_roto[x, y])
@@ -195,25 +195,22 @@ def process(bitmap):
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
       magenta = int(ht_sz * (1 - g / 63))
       values_roto[x, y] = int(magenta >= threshold)
-  bitmaptools.rotozoom(values_magenta, values_roto, angle = -math.pi / 12)
+  bitmaptools.rotozoom(values_magenta, values_roto, angle=-math.pi/12)
 
   # yellow layer: 0° rotation
-  bitmaptools.rotozoom(bmp_roto, bitmap, scale = SCALE_FACTOR)
+  bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=0)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
       pixel = cc_swapped.convert(bmp_roto[x, y])
       b = pixel & 0b0000000000011111
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
       yellow = int(ht_sz * (1 - b / 31))
-      values_yellow[x, y] = int(yellow >= threshold)
-
-  # account for margins added to rotated bitmaps
-  sx = int((roto_w - scale_w) / 2)
-  sy = int((roto_h - scale_h) / 2)
+      values_roto[x, y] = int(yellow >= threshold)
+  bitmaptools.rotozoom(values_yellow, values_roto, angle=0)
 
   for x in range(cmy.width):
     for y in range(cmy.height):
-      cmy[x, y] = 4 * values_cyan[sx + x, sy + y] + 2 * values_magenta[sx + x, sy + y] + values_yellow[sx + x, sy + y]
+      cmy[x, y] = 4 * values_cyan[x, y] + 2 * values_magenta[x, y] + values_yellow[x, y]
 
 # startup
 print("Hello World!")
