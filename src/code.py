@@ -9,6 +9,7 @@ import bitmapfilter
 import math
 import os
 import time
+from ulab import numpy as np
 
 # camera settings
 pc = adafruit_pycamera.PyCamera()
@@ -175,12 +176,16 @@ def process(bitmap):
   # convert to cmy: scale based on # of shades
   ht_sz = ht_w * ht_h
 
+  # convert swapped to rgb565
+  arr = np.frombuffer(bitmap, dtype=np.uint16)
+  arr.byteswap(inplace=True)
+  bitmaptools.arrayblit(bitmap, arr)
+
   # cyan layer: -15° rotation
   bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=-math.pi/12)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
-      pixel = cc_swapped.convert(bmp_roto[x, y])
-      r = (pixel & 0b1111100000000000) >> 11
+      r = (bmp_roto[x, y] & 0b1111100000000000) >> 11
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
       cyan = int(ht_sz * (1 - r / 31))
       values_roto[x, y] = int(cyan >= threshold)
@@ -190,8 +195,7 @@ def process(bitmap):
   bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=math.pi/12)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
-      pixel = cc_swapped.convert(bmp_roto[x, y])
-      g = (pixel & 0b0000011111100000) >> 5
+      g = (bmp_roto[x, y] & 0b0000011111100000) >> 5
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
       magenta = int(ht_sz * (1 - g / 63))
       values_roto[x, y] = int(magenta >= threshold)
@@ -201,8 +205,7 @@ def process(bitmap):
   bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=0)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
-      pixel = cc_swapped.convert(bmp_roto[x, y])
-      b = pixel & 0b0000000000011111
+      b = bmp_roto[x, y] & 0b0000000000011111
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
       yellow = int(ht_sz * (1 - b / 31))
       values_roto[x, y] = int(yellow >= threshold)
