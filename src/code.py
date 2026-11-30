@@ -111,7 +111,6 @@ tile_thumb = displayio.TileGrid(grid_thumb, pixel_shader=cc_888, x=120, y=96)
 groups["roll"].append(tile_thumb)
 
 for k, group in groups.items():
-  print(group)
   if k == STATE:
     group.hidden = False
   else:
@@ -173,7 +172,7 @@ def set_view_bitmap():
 def process(bitmap):
   ht_w = len(halftones[HALFTONE_SHAPE][0])
   ht_h = len(halftones[HALFTONE_SHAPE])
-  # convert to cmy: scale based on # of shades
+  # scale threshold map values based on its size
   ht_sz = ht_w * ht_h
 
   # convert swapped to rgb565
@@ -196,7 +195,7 @@ def process(bitmap):
   bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=math.pi/12)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
-      g = (bmp_roto[x, y] & 0b0000011111100000) >> 5
+      g = bmp_roto[x, y] >> 5 & 0b111111
       magenta = 1 - g / 63
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
       values_roto[x, y] = int(magenta >= threshold)
@@ -206,7 +205,7 @@ def process(bitmap):
   bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=0)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
-      b = bmp_roto[x, y] & 0b0000000000011111
+      b = bmp_roto[x, y] & 0b11111
       yellow = 1 - b / 31
       threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
       values_roto[x, y] = int(yellow >= threshold)
@@ -217,13 +216,12 @@ def process(bitmap):
       cmy[x, y] = 4 * values_cyan[x, y] + 2 * values_magenta[x, y] + values_yellow[x, y]
 
 # startup
-print("Hello World!")
+print("halftone-camera")
 tone(300, 0.3)
 
 while True:
   pc.keys_debounce()
 
-  # sd card
   if pc.card_detect.fell:
     print("sd card removed")
     display_message("unmounting sd card...")
@@ -258,12 +256,10 @@ while True:
     # preview
     pc.blit(pc.continuous_capture())
 
-    # focus
     if pc.shutter.long_press:
       display_message("focusing...")
       pc.autofocus()
 
-    # take photo
     if pc.shutter.short_count:
       print("taking photo")
       tone(500, 0.1)
@@ -287,10 +283,9 @@ while True:
       display_message("shape: {}".format(HALFTONE_SHAPE))
       time.sleep(0.5)
     elif pc.select.fell:
-      # camera roll
       set_state("roll")
     elif pc.ok.fell:
-      # camera settings
+      # TODO camera settings
       pass
   elif STATE == "view":
     if pc.ok.fell or pc.select.fell:
@@ -333,7 +328,6 @@ while True:
     grid_list.text = f"{photos[prev_idx][4:]}\n\n{photos[next_idx][4:]}"
     grid_current.text = f"{photos[ROLL_IDX][4:]}"
     tile_thumb.bitmap = thumbnails[ROLL_IDX]
-    display.refresh()
 
     if pc.ok.fell:
       set_state("take")
