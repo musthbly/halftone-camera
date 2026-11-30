@@ -180,14 +180,15 @@ def process(bitmap):
   arr = np.frombuffer(bitmap, dtype=np.uint16)
   arr.byteswap(inplace=True)
   bitmaptools.arrayblit(bitmap, arr)
+  del arr
 
   # cyan layer: -15° rotation
   bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=-math.pi/12)
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
-      r = (bmp_roto[x, y] & 0b1111100000000000) >> 11
-      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
-      cyan = int(ht_sz * (1 - r / 31))
+      r = bmp_roto[x, y] >> 11
+      cyan = 1 - r / 31
+      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
       values_roto[x, y] = int(cyan >= threshold)
   bitmaptools.rotozoom(values_cyan, values_roto, angle=math.pi/12)
 
@@ -196,8 +197,8 @@ def process(bitmap):
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
       g = (bmp_roto[x, y] & 0b0000011111100000) >> 5
-      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
-      magenta = int(ht_sz * (1 - g / 63))
+      magenta = 1 - g / 63
+      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
       values_roto[x, y] = int(magenta >= threshold)
   bitmaptools.rotozoom(values_magenta, values_roto, angle=-math.pi/12)
 
@@ -206,8 +207,8 @@ def process(bitmap):
   for x in range(bmp_roto.width):
     for y in range(bmp_roto.height):
       b = bmp_roto[x, y] & 0b0000000000011111
-      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w]
-      yellow = int(ht_sz * (1 - b / 31))
+      yellow = 1 - b / 31
+      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
       values_roto[x, y] = int(yellow >= threshold)
   bitmaptools.rotozoom(values_yellow, values_roto, angle=0)
 
