@@ -14,7 +14,7 @@ from ulab import numpy as np
 # camera settings
 pc = adafruit_pycamera.PyCamera()
 pc.resolution = 0 # 240x240
-MUTED = False
+MUTED = True
 SCALE_FACTOR = 2 # halftoned image is scaled up
 ROLL_IDX = 0
 HALFTONE_SHAPE = 0
@@ -47,11 +47,7 @@ scale_h = pc.camera.height * SCALE_FACTOR
 roto_w = math.ceil(scale_w * math.cos(math.pi / 12) + scale_h * math.sin(math.pi / 12))
 roto_h = math.ceil(scale_h * math.cos(math.pi / 12) + scale_w * math.sin(math.pi / 12))
 
-bmp_roto = displayio.Bitmap(roto_w, roto_h, 65535)
-values_roto = displayio.Bitmap(roto_w, roto_h, 2)
-values_cyan = displayio.Bitmap(scale_w, scale_h, 2)
-values_magenta = displayio.Bitmap(scale_w, scale_h, 2)
-values_yellow = displayio.Bitmap(scale_w, scale_h, 2)
+bmp_scl = displayio.Bitmap(scale_w, scale_h, 65535)
 cmy = displayio.Bitmap(scale_w, scale_h, 8)
 
 pal_cmy = displayio.Palette(8)
@@ -71,21 +67,38 @@ halftones = [
     [10, 1, 0, 5],
     [11, 2, 3, 4],
     [12, 13, 14, 15],
-  ], # square4
-  [
-    [12, 11, 10, 9, 24],
-    [13, 2, 1, 8, 23],
-    [14, 3, 0, 7, 22],
-    [15, 4, 5, 6, 21],
-    [16, 17, 18, 19, 20],
-  ], # square5
+  ], # spiral
   [
     [0, 8, 2, 10],
     [12, 4, 14, 6],
     [3, 11, 1, 9],
     [15, 7, 13, 5],
-  ], # bayer4
+  ], # bayer
 ]
+
+threshold_maps = {
+  "cyan": [],
+  "magenta": [],
+  "yellow": [],
+}
+
+tm_roto = displayio.Bitmap(roto_w, roto_h, 16)
+
+print("loading threshold maps")
+
+for ht in halftones:
+  tm_c = displayio.Bitmap(scale_w, scale_h, 16)
+  tm_m = displayio.Bitmap(scale_w, scale_h, 16)
+  tm_y = displayio.Bitmap(scale_w, scale_h, 16)
+  for x in range(roto_w):
+    for y in range(roto_h):
+      tm_roto[x, y] = ht[y % 4][x % 4]
+  bitmaptools.rotozoom(tm_c, tm_roto, angle=math.pi/12)
+  bitmaptools.rotozoom(tm_m, tm_roto, angle=-math.pi/12)
+  bitmaptools.rotozoom(tm_y, tm_roto, angle=0)
+  threshold_maps["magenta"].append(tm_c)
+  threshold_maps["cyan"].append(tm_m)
+  threshold_maps["yellow"].append(tm_y)
 
 groups = {
   "view": displayio.Group(),
@@ -170,10 +183,8 @@ def set_view_bitmap():
     tile_view.pixel_shader = cc_888
 
 def process(bitmap):
-  ht_w = len(halftones[HALFTONE_SHAPE][0])
-  ht_h = len(halftones[HALFTONE_SHAPE])
-  # scale threshold map values based on its size
-  ht_sz = ht_w * ht_h
+  # scale threshold map values based on halftone size
+  ht_sz = len(halftones[HALFTONE_SHAPE]) * len(halftones[HALFTONE_SHAPE][0])
 
   # convert swapped to rgb565
   arr = np.frombuffer(bitmap, dtype=np.uint16)
@@ -181,39 +192,20 @@ def process(bitmap):
   bitmaptools.arrayblit(bitmap, arr)
   del arr
 
-  # cyan layer: -15° rotation
-  bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=-math.pi/12)
-  for x in range(bmp_roto.width):
-    for y in range(bmp_roto.height):
-      r = bmp_roto[x, y] >> 11
+  bitmaptools.rotozoom(bmp_scl, bitmap, scale=SCALE_FACTOR)
+
+  for x in range(bmp_scl.width):
+    for y in range(bmp_scl.height):
+      r = bmp_scl[x, y] >> 11
+      g = bmp_scl[x, y] >> 5 & 0b111111
+      b = bmp_scl[x, y] & 0b11111
       cyan = 1 - r / 31
-      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
-      values_roto[x, y] = int(cyan >= threshold)
-  bitmaptools.rotozoom(values_cyan, values_roto, angle=math.pi/12)
-
-  # magenta layer: +15° rotation
-  bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=math.pi/12)
-  for x in range(bmp_roto.width):
-    for y in range(bmp_roto.height):
-      g = bmp_roto[x, y] >> 5 & 0b111111
       magenta = 1 - g / 63
-      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
-      values_roto[x, y] = int(magenta >= threshold)
-  bitmaptools.rotozoom(values_magenta, values_roto, angle=-math.pi/12)
-
-  # yellow layer: 0° rotation
-  bitmaptools.rotozoom(bmp_roto, bitmap, scale=SCALE_FACTOR, angle=0)
-  for x in range(bmp_roto.width):
-    for y in range(bmp_roto.height):
-      b = bmp_roto[x, y] & 0b11111
       yellow = 1 - b / 31
-      threshold = halftones[HALFTONE_SHAPE][y % ht_h][x % ht_w] / ht_sz
-      values_roto[x, y] = int(yellow >= threshold)
-  bitmaptools.rotozoom(values_yellow, values_roto, angle=0)
-
-  for x in range(cmy.width):
-    for y in range(cmy.height):
-      cmy[x, y] = 4 * values_cyan[x, y] + 2 * values_magenta[x, y] + values_yellow[x, y]
+      tc = threshold_maps["cyan"][HALFTONE_SHAPE][x, y] / ht_sz
+      tm = threshold_maps["magenta"][HALFTONE_SHAPE][x, y] / ht_sz
+      ty = threshold_maps["yellow"][HALFTONE_SHAPE][x, y] / ht_sz
+      cmy[x, y] = 4 * int(cyan >= tc) + 2 * int(magenta >= tm) + int(yellow >= ty)
 
 # startup
 print("halftone-camera")
